@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: security-postgres
+    environment:
+      POSTGRES_DB: ${DB_DB:-security_db}
+      POSTGRES_USER: ${DB_USERNAME:-security_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-security_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-security_user} -d ${DB_DB:-security_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: security-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: security-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_DB:-security_db}
+      DB_USERNAME: ${DB_USERNAME:-security_user}
+      DB_PASSWORD: ${DB_PASSWORD:-security_pass}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres_data:
